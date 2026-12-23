@@ -8,10 +8,14 @@ import { MAX_BUFFER, SERVICES, redact } from './services.js';
 /** How long a client gets to read the last reply and hang up. */
 const LINGER_MS = 1_000;
 
-/** ::ffff:10.0.0.1 and 10.0.0.1 are the same machine. */
-export const normalizeIp = (address = 'unknown') => address.replace(/^::ffff:(?=\d+\.)/i, '');
+/**
+ * ::ffff:10.0.0.1 and 10.0.0.1 are the same machine. A client that reset the
+ * connection before it was handled has no address left to ask for: that is null.
+ */
+export const normalizeIp = (address) => address?.replace(/^::ffff:(?=\d+\.)/i, '') ?? null;
 
-const handleConnection = ({ socket, serviceName, config, limiter, record, alerter, sessions }) => {
+const handleConnection = (socket, serviceName, context) => {
+  const { config, limiter, record, alerter, sessions, peerAddress } = context;
   let reason = 'client_closed';
   // First, so that no socket is ever without an error listener.
   socket.on('error', (error) => {
@@ -19,7 +23,7 @@ const handleConnection = ({ socket, serviceName, config, limiter, record, alerte
   });
   let done = false;
 
-  const ip = normalizeIp(socket.remoteAddress);
+  const ip = normalizeIp(peerAddress(socket));
   const release = limiter.acquire(ip);
   // Rejections are counted, not logged: logging them would hand a flood the disk.
   if (!release) return socket.destroy();
@@ -101,7 +105,10 @@ const listen = (server, port, host) =>
 
 const closeServer = (server) => new Promise((resolve) => server.close(() => resolve()));
 
-export const startHoneypot = async (config, { onError = () => {}, send } = {}) => {
+export const startHoneypot = async (
+  config,
+  { onError = () => {}, send, peerAddress = (socket) => socket.remoteAddress } = {},
+) => {
   const eventLog = await createEventLog({
     file: config.logFile,
     maxBytes: config.logMaxBytes,
@@ -119,6 +126,8 @@ export const startHoneypot = async (config, { onError = () => {}, send } = {}) =
   const running = [];
   const record = (event) => eventLog.write({ time: new Date().toISOString(), ...event });
 
+  const context = { config, limiter, record, alerter, sessions, peerAddress };
+
   const stop = async () => {
     const closing = running.map(({ server }) => closeServer(server));
     // A server can report itself closed before its sockets have logged the end.
@@ -128,17 +137,7 @@ export const startHoneypot = async (config, { onError = () => {}, send } = {}) =
 
   try {
     for (const { service, port } of config.listeners) {
-      const server = createServer((socket) =>
-        handleConnection({
-          socket,
-          serviceName: service,
-          config,
-          limiter,
-          record,
-          alerter,
-          sessions,
-        }),
-      );
+      const server = createServer((socket) => handleConnection(socket, service, context));
       await listen(server, port, config.host);
       server.on('error', onError);
       running.push({ server, service, port: server.address().port });

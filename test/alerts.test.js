@@ -71,6 +71,17 @@ test('alerter posts to a real local webhook', async (t) => {
   assert.deepEqual(errors, []);
 });
 
+test('alerter sends nothing for an unknown address', async () => {
+  const alerter = createAlerter({
+    url: 'https://hooks.test/x',
+    cooldownMs: 1_000,
+    send: () => assert.fail('sent'),
+    onError: (error) => assert.fail(error),
+  });
+  alerter.notify(hit(null));
+  await alerter.flush();
+});
+
 test('alerter without a URL does nothing', async () => {
   const alerter = createAlerter({ url: null, cooldownMs: 0, send: () => assert.fail('sent') });
   alerter.notify(hit('1.1.1.1'));

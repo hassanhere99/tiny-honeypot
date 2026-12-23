@@ -32,6 +32,8 @@ export const createAlerter = ({
   };
 
   const notify = (hit) => {
+    // Without an address there is nothing to act on, and no cooldown to spend.
+    if (hit.ip === null) return;
     const time = now();
     const previous = lastSent.get(hit.ip);
     if (previous !== undefined && time - previous < cooldownMs) return;

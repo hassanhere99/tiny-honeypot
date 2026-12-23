@@ -61,7 +61,7 @@ const waitFor = async (check) => {
 test('normalizeIp unwraps mapped IPv4', () => {
   assert.equal(normalizeIp('::ffff:10.0.0.1'), '10.0.0.1');
   assert.equal(normalizeIp('2001:db8::1'), '2001:db8::1');
-  assert.equal(normalizeIp(undefined), 'unknown');
+  assert.equal(normalizeIp(undefined), null);
 });
 
 test('logs a full session without the password by default', async (t) => {
@@ -192,6 +192,60 @@ test('frees every slot after many connections, including resets', async (t) => {
     return opened > 0 && opened === closed && honeypot.stats().total === 0;
   });
   assert.equal(honeypot.stats().addresses, 0);
+});
+
+test('connections without an address are logged as null and capped only in total', async (t) => {
+  const { honeypot, port, events } = await setup(
+    t,
+    {
+      HONEYPOT_MAX_PER_IP: '1',
+      HONEYPOT_MAX_CONNECTIONS: '3',
+      HONEYPOT_WEBHOOK_URL: 'https://hooks.test/x',
+    },
+    { peerAddress: () => undefined, send: () => assert.fail('sent an alert') },
+  );
+  const clients = [1, 2, 3].map(() => connect(port('telnet'), '127.0.0.1'));
+  t.after(() => clients.forEach((socket) => socket.destroy()));
+  await Promise.all(clients.map((socket) => once(socket, 'data')));
+  assert.equal(await talk(port('telnet')), '');
+  assert.deepEqual(honeypot.stats(), { total: 3, rejected: 1, addresses: 0, droppedEvents: 0 });
+  assert.deepEqual(
+    (await events()).map(({ ip }) => ip),
+    [null, null, null],
+  );
+});
+
+test('clients that reset at once are logged with their address or with null', async (t) => {
+  const alerts = [];
+  const { honeypot, port, events } = await setup(
+    t,
+    {
+      HONEYPOT_MAX_PER_IP: '1000',
+      HONEYPOT_MAX_CONNECTIONS: '1000',
+      HONEYPOT_WEBHOOK_URL: 'https://hooks.test/x',
+    },
+    {
+      send: async (_url, { body }) => {
+        alerts.push(JSON.parse(body).text);
+        return { ok: true };
+      },
+    },
+  );
+  await Promise.all(
+    Array.from({ length: 100 }, async () => {
+      const socket = connect(port('http'), '127.0.0.1');
+      socket.on('error', () => {});
+      await once(socket, 'connect');
+      socket.write('GET');
+      socket.resetAndDestroy();
+    }),
+  );
+  const connections = async () => (await events()).filter((e) => e.type === 'connection');
+  await waitFor(async () => (await connections()).length === 100 && honeypot.stats().total === 0);
+
+  // Timing decides how many still have an address, so either value is right.
+  for (const { ip } of await connections()) assert.ok(ip === '127.0.0.1' || ip === null, ip);
+  assert.ok(alerts.every((text) => text.includes('127.0.0.1')));
 });
 
 test('stop ends open sessions promptly and logs each one', async (t) => {
