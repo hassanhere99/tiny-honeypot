@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { loadConfig } from '../src/config.js';
 import { startHoneypot } from '../src/server.js';
+import { formatSummary, summarizeFile } from '../src/stats.js';
 
 const USAGE = `Usage:
-  tiny-honeypot start           Run the honeypot (settings come from HONEYPOT_* variables)`;
+  tiny-honeypot start           Run the honeypot (settings come from HONEYPOT_* variables)
+  tiny-honeypot stats [--json]  Summarize the current event log`;
 
 const log = (level, message, extra = {}) =>
   process.stderr.write(
@@ -33,8 +35,18 @@ const start = async () => {
   log('info', 'listening', { addresses: honeypot.addresses });
 };
 
-const main = async ([command]) => {
+const stats = async (args) => {
+  const { logFile } = loadConfig();
+  const summary = await summarizeFile(logFile).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    throw Object.assign(new Error(`No event log at ${logFile} yet`), { code: error.code });
+  });
+  console.log(args.includes('--json') ? JSON.stringify(summary, null, 2) : formatSummary(summary));
+};
+
+const main = async ([command, ...args]) => {
   if (command === 'start') return start();
+  if (command === 'stats') return stats(args);
   console.log(USAGE);
   process.exitCode = ['help', '--help', '-h'].includes(command) ? 0 : 1;
 };
