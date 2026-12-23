@@ -23,3 +23,13 @@ test('limiter counts several connections from one address', () => {
   releases[1]();
   assert.deepEqual(limiter.snapshot(), { total: 0, rejected: 0, addresses: 0 });
 });
+
+test('limiter caps unknown addresses only by the total', () => {
+  const limiter = createLimiter({ maxConnections: 3, maxPerIp: 1 });
+  const releases = [limiter.acquire(null), limiter.acquire(null), limiter.acquire(null)];
+  assert.ok(releases.every(Boolean));
+  assert.equal(limiter.acquire(null), null);
+  assert.deepEqual(limiter.snapshot(), { total: 3, rejected: 1, addresses: 0 });
+  for (const release of releases) release();
+  assert.deepEqual(limiter.snapshot(), { total: 0, rejected: 1, addresses: 0 });
+});
