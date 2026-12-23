@@ -9,6 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "start": "node bin/cli.js start",
     "lint": "eslint .",
     "test": "node --test",
     "check": "npm run lint && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90"
@@ -17,5 +18,8 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1"
+  },
+  "bin": {
+    "tiny-honeypot": "bin/cli.js"
   }
 }
