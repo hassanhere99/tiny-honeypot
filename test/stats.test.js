@@ -30,6 +30,19 @@ test('stats counts events and tolerates broken lines', async () => {
   assert.match(text, /\/admin/);
 });
 
+test('stats counts unknown addresses apart from the others', async () => {
+  const summary = await summarize([
+    '{"type":"connection","ip":null,"service":"http"}',
+    '{"type":"connection","ip":null,"service":"http"}',
+    '{"type":"connection","ip":"1.1.1.1","service":"ssh"}',
+  ]);
+  assert.equal(summary.connections, 3);
+  assert.equal(summary.uniqueIps, 1);
+  assert.equal(summary.unknownAddresses, 2);
+  assert.deepEqual(summary.topIps, [{ name: '1.1.1.1', hits: 1 }]);
+  assert.match(formatSummary(summary), /^Address unknown: 2$/m);
+});
+
 test('stats leaves out empty sections', async () => {
   assert.equal(
     formatSummary(await summarize([])),

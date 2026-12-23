@@ -14,6 +14,7 @@ export const summarize = async (lines, { limit = 10 } = {}) => {
   const counts = { ips: new Map(), services: new Map(), usernames: new Map(), paths: new Map() };
   let connections = 0;
   let authAttempts = 0;
+  let unknownAddresses = 0;
   let invalidLines = 0;
 
   for await (const line of lines) {
@@ -27,7 +28,8 @@ export const summarize = async (lines, { limit = 10 } = {}) => {
     }
     if (event?.type === 'connection') {
       connections += 1;
-      add(counts.ips, event.ip);
+      if (typeof event.ip === 'string') add(counts.ips, event.ip);
+      else unknownAddresses += 1;
       add(counts.services, event.service);
     } else if (event?.type === 'auth_attempt') {
       authAttempts += 1;
@@ -41,6 +43,7 @@ export const summarize = async (lines, { limit = 10 } = {}) => {
     connections,
     uniqueIps: counts.ips.size,
     authAttempts,
+    unknownAddresses,
     invalidLines,
     topIps: top(counts.ips, limit),
     topServices: top(counts.services, limit),
@@ -65,6 +68,7 @@ export const formatSummary = (summary) =>
   [
     `Connections:     ${summary.connections}`,
     `Unique IPs:      ${summary.uniqueIps}`,
+    ...(summary.unknownAddresses ? [`Address unknown: ${summary.unknownAddresses}`] : []),
     `Login attempts:  ${summary.authAttempts}`,
     ...(summary.invalidLines ? [`Unreadable lines: ${summary.invalidLines}`] : []),
     ...section('Top IPs', summary.topIps),

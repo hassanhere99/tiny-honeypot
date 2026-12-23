@@ -42,7 +42,7 @@ One JSON object per line, in `data/events.jsonl`:
 
 | Type | Extra fields |
 |---|---|
-| `connection` | `remotePort` |
+| `connection` | `remotePort` (absent if `ip` is null) |
 | `client_banner` | `banner` (null unless it starts with `SSH-`), `lineLength` |
 | `auth_attempt` | `username`, `passwordLength` |
 | `command` | `command` (a known FTP command, or null), `lineLength` |
@@ -105,6 +105,7 @@ socket ─> server.js ─> services.js   (state, text) -> { state, reply, events
 - This is a *low-interaction* honeypot. SSH stops after the version exchange, so it catches scanners but not SSH passwords. A person who looks closely will spot it as fake.
 - A patient flood of accepted connections still fills the log, and rotation then removes the oldest events. Ship the log elsewhere if you must keep it.
 - Events are dropped, and counted, if the disk cannot keep up.
+- A client which resets instantly may be logged without its address (`"ip": null`): the system no longer has it by the time Node asks. Such a connection raises no alert, has no per-address limit (the overall cap applies) and is counted as "Address unknown" by `stats`. You need a packet capture or a firewall log to catch those.
 - Per-address limits treat each IPv6 address separately. The overall cap still applies.
 - Behind a proxy or some Docker network modes, you will see the proxy's address instead of the client's.
 
