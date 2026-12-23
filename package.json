@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node bin/cli.js start",
+    "stats": "node bin/cli.js stats",
     "lint": "eslint .",
     "test": "node --test",
     "check": "npm run lint && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90"

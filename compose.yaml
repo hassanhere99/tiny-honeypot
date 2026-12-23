@@ -1,0 +1,23 @@
+services:
+  honeypot:
+    build: .
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    environment:
+      HONEYPOT_WEBHOOK_URL: ${HONEYPOT_WEBHOOK_URL:-}
+    ports:
+      # Port 22 is left out because the host's own SSH usually has it.
+      - "2222:2222"
+      - "23:2323"
+      - "80:8080"
+      - "21:2121"
+    volumes:
+      - honeypot-data:/app/data
+
+volumes:
+  honeypot-data:
